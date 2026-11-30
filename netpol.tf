@@ -52,9 +52,10 @@ resource "kubernetes_manifest" "allow_egress_to_apiserver_from_platform" {
   manifest = yamldecode(file("${path.module}/manifests/allow-egress-to-apiserver-from-platform.yaml"))
 }
 
-# Policy to allow egress to coredns and local dns cache
+# Policy to allow egress to coredns and local dns cache.
+# OpenStack adds the L7 DNS rule (Cilium DNS proxy) needed by toFQDNs policies.
 resource "kubernetes_manifest" "gcp_egress_to_coredns" {
-  manifest = yamldecode(file("${path.module}/manifests/allow-egress-to-coredns.yaml"))
+  manifest = yamldecode(file(var.k8s_provider == "openstack" ? "${path.module}/manifests/allow-egress-to-coredns-openstack.yaml" : "${path.module}/manifests/allow-egress-to-coredns.yaml"))
 }
 
 # Policy to allow egress to gke metadata and workload identity

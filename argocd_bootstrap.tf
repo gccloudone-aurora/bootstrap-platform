@@ -42,10 +42,13 @@ resource "helm_release" "argocd_bootstrap" {
     permissions = {
       sourceRepos = coalesce(var.project_permissions.source_repositories, [
         var.github_url,
-        "https://gccloudone-aurora.github.io/aurora-platform-charts",
+        var.platform_chart_repository,
       ])
       destinations             = var.project_permissions.destinations
       clusterResourceWhitelist = var.project_permissions.cluster_resources
+    }
+    platformChart = {
+      repository = var.platform_chart_repository
     }
     git = {
       url    = var.github_url
@@ -59,5 +62,6 @@ resource "helm_release" "argocd_bootstrap" {
     kubernetes_secret_v1.cluster_bootstrap,
     kubernetes_secret_v1.project_aurora_mgmt,
     kubernetes_secret_v1.project_aurora_mgmt_repo_creds,
+    kubernetes_secret_v1.platform_chart_repository,
   ]
 }

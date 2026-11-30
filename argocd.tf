@@ -53,6 +53,10 @@ locals {
         }
       }
       repo = {
+        # Limit concurrent manifest generations. Each Helm source parses its
+        # repository index in memory; large Artifactory virtual indexes (~50 MB)
+        # OOM-killed a 4Gi repo-server at the chart default of 10.
+        extraRepoCommandArgs = ["--parallelismlimit", "2"]
         resources = {
           requests = { cpu = "250m", memory = "256Mi" }
           limits   = { cpu = "1", memory = "1Gi" }

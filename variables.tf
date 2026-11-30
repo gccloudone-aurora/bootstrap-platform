@@ -71,6 +71,24 @@ variable "github_path" {
   type        = string
 }
 
+variable "platform_chart_repository" {
+  description = "Helm repository URL for the aurora-platform chart. Override to use a mirror, e.g. a GC Secure Artifacts Helm repository, when the cluster cannot reach GitHub Pages."
+  type        = string
+  default     = "https://gccloudone-aurora.github.io/aurora-platform-charts"
+  validation {
+    condition     = can(regex("^https://", var.platform_chart_repository))
+    error_message = "The platform chart repository must be an https:// URL."
+  }
+}
+variable "platform_chart_credentials" {
+  description = "Optional username and password for platform_chart_repository. When set, the repository is registered in Argo CD with these credentials."
+  type = object({
+    username = string
+    password = string
+  })
+  default   = null
+  sensitive = true
+}
 variable "application_auto_sync" {
   description = "Enable automatic self-healing sync only after reviewing generated applications. Pruning remains disabled."
   type        = bool

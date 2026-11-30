@@ -23,7 +23,7 @@ spec:
       project: aurora
       source:
         chart: aurora-platform
-        repoURL: https://gccloudone-aurora.github.io/aurora-platform-charts
+        repoURL: {{ .Values.platformChart.repository | quote }}
         helm:
           releaseName: {{ "{{ path.basename }}" | quote }}
           values: |

@@ -34,3 +34,7 @@ projects:
     description: App Project for Aurora App
   - name: aurora-solution
     description: App Project for Aurora Solution
+
+# Helm repository of the aurora-platform chart the ApplicationSet installs.
+platformChart:
+  repository: https://gccloudone-aurora.github.io/aurora-platform-charts

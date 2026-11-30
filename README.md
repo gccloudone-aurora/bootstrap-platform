@@ -61,6 +61,22 @@ needed. Older state backups must be reconciled with the current resource address
 before applying; do not approve replacement or deletion of working registration
 credentials merely to reconcile state.
 
+## Mirroring the platform chart
+
+The ApplicationSet installs the `aurora-platform` chart from
+`https://gccloudone-aurora.github.io/aurora-platform-charts` by default. Clusters without
+internet access can use a mirror instead, for example the GC Secure Artifacts virtual Helm
+repository `ssc-aurora-helm`:
+
+```hcl
+platform_chart_repository  = "https://artifacts-artefacts.devops.cloud-nuage.canada.ca/artifactory/api/helm/ssc-aurora-helm"
+platform_chart_credentials = { username = "<reader>", password = "<token>" }
+```
+
+The repository is added to the AppProject's `sourceRepos` (unless `project_permissions`
+sets them explicitly) and, when credentials are given, registered in Argo CD as a Helm
+repository. The Git repository holding `config.yaml` must still be reachable from the cluster.
+
 ## Temporary Access for ArgoCD
 If argocd access is required and no ingress has been setup yet, you can port-forward the argocd service and access the UI locally.
 

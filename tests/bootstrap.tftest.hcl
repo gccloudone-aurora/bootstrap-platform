@@ -110,6 +110,35 @@ run "plan_without_argocd_crds" {
     ])
     error_message = "All OpenStack Argo CD components must define CPU and memory requests and limits."
   }
+
+  assert {
+    condition     = yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.repo.extraRepoCommandArgs == ["--parallelismlimit", "2"]
+    error_message = "OpenStack repo-server must limit manifest-generation parallelism to avoid OOM on large Helm indexes."
+  }
+
+  assert {
+    condition     = kubernetes_manifest.gcp_egress_to_coredns.manifest.spec.egress[0].toPorts[0].rules.dns[0].matchPattern == "*"
+    error_message = "OpenStack CoreDNS egress must send DNS through the Cilium DNS proxy so toFQDNs policies work."
+  }
+}
+
+run "repo_resource_override_keeps_parallelism" {
+  command = plan
+  variables {
+    argocd_resources = {
+      repo = {
+        requests = { cpu = "500m", memory = "1Gi" }
+        limits   = { cpu = "2", memory = "4Gi" }
+      }
+    }
+  }
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.repo.resources.limits.memory == "4Gi" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.repo.extraRepoCommandArgs == ["--parallelismlimit", "2"]
+    )
+    error_message = "Repo resource overrides must keep the parallelism limit."
+  }
 }
 
 run "azure_network_policies" {
@@ -139,6 +168,10 @@ run "gcp_network_policies" {
       yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.repo.serviceAccountAnnotations["iam.gke.io/gcp-service-account"] == "argocd-repo-server@test-gcp-project.iam.gserviceaccount.com"
     )
     error_message = "GCP must retain its workload-identity metadata endpoints."
+  }
+  assert {
+    condition     = !can(kubernetes_manifest.gcp_egress_to_coredns.manifest.spec.egress[0].toPorts[0].rules.dns)
+    error_message = "GCP must not use L7 DNS rules; they do not work on GKE Dataplane V2."
   }
 }
 
@@ -208,4 +241,36 @@ run "resource_overrides" {
     )
     error_message = "Resource overrides must preserve server exposure settings."
   }
+}
+run "default_platform_chart_repository" {
+  command = plan
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_bootstrap.values[0]).platformChart.repository == "https://gccloudone-aurora.github.io/aurora-platform-charts" &&
+      length(kubernetes_secret_v1.platform_chart_repository) == 0
+    )
+    error_message = "By default the platform chart comes from GitHub Pages and no repository credential is created."
+  }
+}
+run "mirrored_platform_chart_repository" {
+  command = plan
+  variables {
+    platform_chart_repository  = "https://artifacts.example.test/artifactory/api/helm/aurora"
+    platform_chart_credentials = { username = "reader", password = "secret" }
+  }
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_bootstrap.values[0]).platformChart.repository == "https://artifacts.example.test/artifactory/api/helm/aurora" &&
+      contains(yamldecode(helm_release.argocd_bootstrap.values[0]).permissions.sourceRepos, "https://artifacts.example.test/artifactory/api/helm/aurora") &&
+      length(kubernetes_secret_v1.platform_chart_repository) == 1
+    )
+    error_message = "A mirrored chart repository must be used by the ApplicationSet, allowed in the AppProject, and registered with credentials."
+  }
+}
+run "reject_non_https_platform_chart_repository" {
+  command = plan
+  variables {
+    platform_chart_repository = "http://insecure.example.test/charts"
+  }
+  expect_failures = [var.platform_chart_repository]
 }
