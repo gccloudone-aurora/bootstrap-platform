@@ -8,7 +8,6 @@ variable "k8s_provider" {
 }
 
 ### AZURE ###
-
 variable "client_id" {
   description = "The Workload Identity Client ID. Set if bootstrapping for Azure."
   type        = string
@@ -44,30 +43,36 @@ variable "crd_wait_image" {
   default     = "registry.k8s.io/kubectl:v1.36.3"
 }
 
-variable "github_token" {
-  description = "The GitHub token for the project repository."
+variable "git_token" {
+  description = "Token (or password) for the project Git repository."
   type        = string
 
   sensitive = true
 }
 
-variable "github_username" {
-  description = "The GitHub username for the project repository."
+variable "git_username" {
+  description = "Username for the project Git repository."
   type        = string
 }
 
-variable "github_url" {
-  description = "The GitHub url for the project repository."
+variable "git_url" {
+  description = "HTTPS URL of the project Git repository (any Git server)."
   type        = string
 }
 
-variable "github_branch" {
-  description = "The GitHub branch for the project repository."
+variable "git_credentials_url" {
+  description = "URL prefix the Git credentials apply to (an Argo CD repo-creds template), e.g. a Git server's organization URL so other repositories there can be read. Null applies them to git_url only."
+  type        = string
+  default     = null
+}
+
+variable "git_branch" {
+  description = "Branch of the project Git repository."
   type        = string
 }
 
-variable "github_path" {
-  description = "The GitHub path for the config.yaml file in the project repository."
+variable "git_path" {
+  description = "Path of config.yaml in the project Git repository."
   type        = string
 }
 
@@ -80,6 +85,7 @@ variable "platform_chart_repository" {
     error_message = "The platform chart repository must be an https:// URL."
   }
 }
+
 variable "platform_chart_credentials" {
   description = "Optional username and password for platform_chart_repository. When set, the repository is registered in Argo CD with these credentials."
   type = object({
@@ -89,10 +95,29 @@ variable "platform_chart_credentials" {
   default   = null
   sensitive = true
 }
+
 variable "application_auto_sync" {
   description = "Enable automatic self-healing sync only after reviewing generated applications. Pruning remains disabled."
   type        = bool
   default     = false
+}
+
+variable "additional_applications" {
+  description = "Extra root Argo CD Applications created next to the aurora-platform ApplicationSet, e.g. an app-of-apps for workloads. Each syncs a path of a Git repository; add the repository to project_permissions.source_repositories."
+  type = list(object({
+    name      = string
+    repo_url  = string
+    path      = string
+    revision  = optional(string, "main")
+    project   = optional(string, "aurora-app")
+    namespace = optional(string)
+  }))
+  default  = []
+  nullable = false
+  validation {
+    condition     = alltrue([for app in var.additional_applications : can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", app.name))])
+    error_message = "Application names must be lowercase DNS labels."
+  }
 }
 
 variable "project_permissions" {

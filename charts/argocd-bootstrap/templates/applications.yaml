@@ -1,0 +1,24 @@
+{{- if eq .Values.phase "resources" }}
+{{- range .Values.applications }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+spec:
+  project: {{ .project | quote }}
+  source:
+    repoURL: {{ .repoURL | quote }}
+    targetRevision: {{ .revision | quote }}
+    path: {{ .path | quote }}
+  destination:
+    name: in-cluster
+    namespace: {{ .namespace | default $.Release.Namespace | quote }}
+  # No prune: removing an Application from Git leaves what it deployed in place.
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+{{- end }}
+{{- end }}

@@ -1,19 +1,19 @@
-client_id       = ""
-cluster_name    = "<cluster_name>"
-config_context  = "<cluster_context_name>"
-config_path     = "~/.kube/config"
-github_token    = ""
-github_username = "aurora-svc"
-github_url      = "https://github.com/gccloudone-aurora/project-<name>.git"
-github_branch   = "main"
-github_path     = "platform/clusters/non-prod/<cluster_name>/config.yaml"
-k8s_provider    = "azure"
+client_id           = ""
+cluster_name        = "<cluster_name>"
+config_context      = "<cluster_context_name>"
+config_path         = "~/.kube/config"
+git_token           = ""
+git_username        = "aurora-svc"
+git_url             = "https://github.com/gccloudone-aurora/project-<name>.git"
+git_branch          = "main"
+git_path            = "platform/clusters/non-prod/<cluster_name>/config.yaml"
+git_credentials_url = null
+k8s_provider        = "azure"
+gcp_project_id      = ""
 
-# Leave the default unless the cluster cannot reach GitHub Pages; then point at a mirror
-# (e.g. https://artifacts-artefacts.devops.cloud-nuage.canada.ca/artifactory/api/helm/ssc-aurora-helm)
-# and set credentials if the mirror needs them.
 platform_chart_repository  = "https://gccloudone-aurora.github.io/aurora-platform-charts"
 platform_chart_credentials = null
+crd_wait_image             = "registry.k8s.io/kubectl:v1.36.3"
 
 application_auto_sync          = false
 project_permissions            = {}
@@ -35,3 +35,4 @@ sso = {
   disable_admin   = false
   access_verified = false
 }
+additional_applications = []

@@ -1,152 +1,103 @@
 # Bootstrap
 
-This Terraform configuration can run standalone or be called as a local module.
-Keep its state while Terraform manages the bootstrap resources.
+Installs Argo CD on an existing Kubernetes cluster and points it at the Aurora platform: the Argo CD operator and instance, four AppProjects, and an ApplicationSet that deploys the `aurora-platform` chart from a project repository's `config.yaml`. It runs standalone or as a module. Keep its Terraform state for as long as it manages these resources.
 
-## Running Bootstrap
+## Usage
 
 ```sh
+cp terraform.tfvars.example terraform.tfvars   # then fill it in
 terraform init
 terraform plan
 terraform apply
 ```
 
-The target cluster must already exist and be reachable. Terraform installs the
-operator and instance, then a local Helm release waits for the Argo CD CRDs to be
-created and established. A dependent release installs the four AppProjects and
-the ApplicationSet from `charts/argocd-bootstrap`. No shell wrapper or targeted
-applies are required. The readiness job uses the pinned `crd_wait_image` input;
-override it for your approved registry or Kubernetes client version.
+The cluster must exist and be reachable through `config_path` (default `~/.kube/config`) and `config_context`. One apply does everything, in this order:
 
-Existing deployments that already manage these resources through
-`kubernetes_manifest` need an explicit state and Helm-ownership migration before
-applying this refactor. Do not approve a plan that destroys existing projects or
-the ApplicationSet. Fresh deployments do not need that migration.
+1. Network policies for `platform-management-system`, including egress to the API server.
+2. The Argo CD operator and instance (Helm releases, versions from `argocd_chart_versions`).
+3. A job that waits until the Argo CD CRDs exist. It runs the `crd_wait_image` kubectl image; point it at a mirror if the cluster can't reach `registry.k8s.io`.
+4. The AppProjects, the ApplicationSet and any `additional_applications`, from `charts/argocd-bootstrap`.
 
-Run chart regression checks with `ruby tests/chart_test.rb` and mocked Terraform
-plan checks with `terraform test -filter=tests/bootstrap.tftest.hcl`.
+Every input is listed with an example value in `terraform.tfvars.example`.
 
-## Deployment Safeguards
+### Tests
 
-`argocd_service_monitor_enabled` defaults to false. Enable it only after Prometheus
-Operator and the `servicemonitors.monitoring.coreos.com` CRD are installed. This
-overrides chart versions that enable ServiceMonitor creation by default; it does
-not install a monitoring stack.
+```sh
+ruby tests/chart_test.rb                            # chart rendering
+terraform test -filter=tests/bootstrap.tftest.hcl   # mocked plans, no credentials needed
+```
 
-Generated applications require manual sync by default. Set `application_auto_sync`
-only after reviewing them; pruning remains disabled. `project_permissions`
-restricts repositories to the configured Git and platform Helm repositories and
-destinations to the local cluster. Cluster-resource permissions remain broad for
-platform compatibility; explicitly narrow `cluster_resources` after reviewing the
-resources your platform charts require.
+CI runs both.
 
-Network policies retain the working checkpoint's DNS selectors, metadata
-allowances, and outbound access. API-server egress permits TCP 443 and RKE2 TCP
-6443, restricted to the `kube-apiserver` entity, and precedes operator installation.
+## Defaults and safeguards
 
-`sso` prepares the pinned chart's Entra OIDC and admin-group configuration, disabled
-by default. Local admin can be disabled only with enabled SSO and an explicit
-`access_verified` acknowledgment. The chart does not support a read-only group
-mapping or generic OIDC configuration; those require an upstream chart extension.
-Do not assume supplying an unsupported value configures authorization.
-
-`argocd_resources`, `argocd_server_service_type`, and `argocd_chart_versions` expose
-supported chart controls. Defaults keep ClusterIP access and pinned versions.
-Resource requests/limits need tuning against observed workloads. CI runs mocked
-platform plans and chart checks without credentials.
-
-Cluster registration uses native Kubernetes `_v1` resources. All current consumers
-have migrated, so temporary imports and legacy removal blocks are no longer
-needed. Older state backups must be reconciled with the current resource addresses
-before applying; do not approve replacement or deletion of working registration
-credentials merely to reconcile state.
+- **Sync:** generated applications need a manual sync. Set `application_auto_sync = true` after reviewing them. Pruning stays off either way.
+- **Project permissions:** `project_permissions` limits source repositories to the Git repository and the platform chart repository, and destinations to the local cluster. Cluster resources are allowed broadly, because the platform charts need many kinds. Narrow `cluster_resources` once you know which ones your charts use.
+- **Network policies:** pods in `platform-management-system` may talk to each other and reach any outbound address. Cluster-wide Cilium policies allow DNS to CoreDNS, the cloud metadata endpoint, and the API server (TCP 443 and RKE2's 6443, `kube-apiserver` entity only). The API server policy is created before the operator. On OpenStack the CoreDNS policy also inspects DNS (an L7 rule), which lets Cilium `toFQDNs` policies work in every namespace.
+- **ServiceMonitor:** `argocd_service_monitor_enabled` defaults to false, even where a chart version would turn it on. Enable it only once the Prometheus Operator and the `servicemonitors.monitoring.coreos.com` CRD are installed; this module doesn't install them.
+- **Access:** the server Service is `ClusterIP` (`argocd_server_service_type`). Put an ingress with TLS in front before exposing it any other way.
+- **Resources:** `argocd_resources` overrides CPU and memory per component. The defaults are a starting point; tune them to observed usage and the number of applications.
+- **SSO:** `sso` configures Entra ID OIDC with an admin group. It's off by default. Local admin can only be disabled with SSO on and `access_verified = true`. The chart has no read-only group mapping or generic OIDC; adding those needs a chart change.
 
 ## Mirroring the platform chart
 
-The ApplicationSet installs the `aurora-platform` chart from
-`https://gccloudone-aurora.github.io/aurora-platform-charts` by default. Clusters without
-internet access can use a mirror instead, for example the GC Secure Artifacts virtual Helm
-repository `ssc-aurora-helm`:
+The ApplicationSet installs `aurora-platform` from `https://gccloudone-aurora.github.io/aurora-platform-charts` by default. A cluster without internet access can use a mirror, such as the GC Secure Artifacts virtual Helm repository `ssc-aurora-helm`:
 
 ```hcl
 platform_chart_repository  = "https://artifacts-artefacts.devops.cloud-nuage.canada.ca/artifactory/api/helm/ssc-aurora-helm"
 platform_chart_credentials = { username = "<reader>", password = "<token>" }
 ```
 
-The repository is added to the AppProject's `sourceRepos` (unless `project_permissions`
-sets them explicitly) and, when credentials are given, registered in Argo CD as a Helm
-repository. The Git repository holding `config.yaml` must still be reachable from the cluster.
+The mirror is added to the AppProject's source repositories (unless `project_permissions` lists them) and, when credentials are set, registered in Argo CD. The Git repository holding `config.yaml` must still be reachable from the cluster.
 
-## Temporary Access for ArgoCD
-If argocd access is required and no ingress has been setup yet, you can port-forward the argocd service and access the UI locally.
+## Git credentials for other repositories
 
-```
-# Port-Forward ArgoCD Service
-kubectl port-forward svc/argocd-server -n platform-management-system 8080:80
-# Get Temporay Admin Secret
-kubectl get secret argocd-cluster -n platform-management-system -o go-template='{{index .data "admin.password" | base64decode}}'; echo
-# Access ArgoCD locally in browser and login with username: admin password: [argocd admin secret]
-https://localhost:8080
+`git_username` and `git_token` are registered as an Argo CD credential template for `git_url`. To use the same credentials for every repository on a Git server or under an organization, set a URL prefix:
+
+```hcl
+git_credentials_url = "https://<git-server>/<org>/"
 ```
 
-## Configuring AVP for specific platforms
+## Additional root Applications
 
-Use the terraform variable `k8s_provider` and set it to the appropriate platform where Kubernetes is deployed. If adding new platforms update the variable validation accordingly and add the configuration to `local.argocd_values`.
+`additional_applications` adds root Argo CD Applications next to the ApplicationSet, for example an app of apps for workloads. Each one syncs a path of a Git repository, with automated sync and self-heal but no prune, so removing something from Git leaves it running.
+
+```hcl
+additional_applications = [{
+  name     = "workloads"
+  repo_url = "https://<git-server>/<org>/<repo>.git"
+  path     = "argocd/<cluster_name>"
+  # optional: revision (default "main"), project (default "aurora-app"),
+  # namespace (default "platform-management-system")
+}]
+```
+
+Add each `repo_url` to `project_permissions.source_repositories`, and check that the Git credentials cover it (see `git_credentials_url`).
+
+## Accessing Argo CD
+
+Without an ingress, use a port-forward and the generated admin password:
+
+```sh
+kubectl -n platform-management-system port-forward svc/argocd-server 8080:80
+kubectl -n platform-management-system get secret argocd-cluster \
+  -o go-template='{{index .data "admin.password" | base64decode}}'; echo
+```
+
+Then open http://localhost:8080 and sign in as `admin`.
+
+## Providers and secrets
+
+`k8s_provider` selects the platform: `openstack`, `azure` or `gcp`. The module sets the matching Argo CD instance values (`local.argocd_values` in `argocd.tf`), including the Argo CD Vault Plugin (AVP) backend. To add a platform, extend the variable's validation and `local.argocd_values`.
 
 ### OpenStack
 
-Set `k8s_provider = "openstack"`. This mode disables the vault plugin and does not
-configure Azure/GCP workload identity. Configure a secrets backend before enabling
-the plugin. Both providers use `config_path` (default `~/.kube/config`) and the
-explicit `config_context`.
-
-The Argo CD server uses `ClusterIP` access and `info` logging. Local admin access
-remains enabled until SSO and group-to-role mappings are configured and tested.
-Use port-forwarding or an explicitly configured ingress with TLS for access.
-Controller, repo server, API server, Redis, and ApplicationSet resources have
-initial CPU/memory requests and limits; tune these against observed usage and
-the number and size of managed applications.
+The Vault Plugin is disabled, because there is no secrets backend yet; configure one before turning it on. No workload identity is set up. The instance logs at `info`, keeps local admin until SSO is configured and tested, and limits the repo server to two concurrent manifest generations: large Artifactory Helm indexes (about 50 MB each) ran it out of memory at the chart default of 10.
 
 ### Azure
 
-Ensure `argocdInstance` value is set to:
-```
-argocdInstance = {
-  repo = {
-    labels = {
-      "azure.workload.identity/use" = "true"
-    },
-    serviceAccountAnnotations = {
-      "azure.workload.identity/client-id" = var.client_id
-    }
-  }
-  argocdVaultPlugin = {
-    env = {
-      ARGOCD_ENV_AVP_TYPE       = "azurekeyvault" # Use Azure keyvault, passed as
-                                                  # environment variable to the sidecar
-                                                  # when installed via Helm
-      ARGOCD_ENV_AZURE_CLIENT_ID = var.client_id # Azure envrionment-based authentication
-    }
-  }
-}
-```
+Set `client_id` to the Workload Identity client ID. The repo server gets the `azure.workload.identity/use` label and client ID annotation, and the Vault Plugin reads from Azure Key Vault (`AVP_TYPE=azurekeyvault`).
 
 ### GCP
-When setting up to use GCP Secrets Manager, ensure the `argocd-repo-server` service account is assigned permissions in GCP via Workload Identity. This can be done by binding a GCP service account (GSA) to the `argocd-repo-server` Kubernetes service account (KSA) or directly using the KSA as a principal in GCP if `GKE_METADATA` is set as the workload metadata config mode.
 
-```
-argocdInstance = {
-  repo = {
-    serviceAccountAnnotations = {
-      "iam.gke.io/gcp-service-account" = "argocd-repo-server@<YOUR_GCP_PROJECT_ID>.iam.gserviceaccount.com"     # If using GSA to KSA binding
-    }
-  }
-  argocdVaultPlugin = {
-    env = {
-      ARGOCD_ENV_AVP_TYPE       = "gcpsecretmanager"  # Use GCP Secrets Manager, passed as
-                                                      # environment variable to the sidecar
-                                                      # when installed via Helm
-    }
-  }
-}
-```
+Set `gcp_project_id`. The repo server's service account is annotated for the Google service account `argocd-repo-server@<gcp_project_id>.iam.gserviceaccount.com`, and the Vault Plugin reads from Secret Manager (`AVP_TYPE=gcpsecretmanager`). Grant that service account access through Workload Identity: bind it to the `argocd-repo-server` Kubernetes service account, or grant the Kubernetes service account directly when the node pool uses `GKE_METADATA`.

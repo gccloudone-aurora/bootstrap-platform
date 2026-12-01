@@ -12,14 +12,14 @@ override_resource {
 }
 
 variables {
-  k8s_provider    = "openstack"
-  cluster_name    = "test-cluster"
-  config_context  = "test-context"
-  github_username = "test-user"
-  github_token    = "test-token"
-  github_url      = "https://github.com/example/platform.git"
-  github_branch   = "main"
-  github_path     = "platform/clusters/**/config.yaml"
+  k8s_provider   = "openstack"
+  cluster_name   = "test-cluster"
+  config_context = "test-context"
+  git_username   = "test-user"
+  git_token      = "test-token"
+  git_url        = "https://github.com/example/platform.git"
+  git_branch     = "main"
+  git_path       = "platform/clusters/**/config.yaml"
 }
 
 run "plan_without_argocd_crds" {
@@ -78,9 +78,9 @@ run "plan_without_argocd_crds" {
 
   assert {
     condition = yamldecode(helm_release.argocd_bootstrap.values[0]).git == {
-      url    = var.github_url
-      branch = var.github_branch
-      path   = var.github_path
+      url    = var.git_url
+      branch = var.git_branch
+      path   = var.git_path
     }
     error_message = "Repository configuration must reach the bootstrap chart unchanged."
   }
@@ -273,4 +273,48 @@ run "reject_non_https_platform_chart_repository" {
     platform_chart_repository = "http://insecure.example.test/charts"
   }
   expect_failures = [var.platform_chart_repository]
+}
+
+run "default_git_credentials_scope" {
+  command = plan
+  assert {
+    condition     = kubernetes_secret_v1.project_aurora_mgmt_repo_creds.data.url == var.git_url
+    error_message = "Without git_credentials_url the credentials must apply to git_url only."
+  }
+  assert {
+    condition     = yamldecode(helm_release.argocd_bootstrap.values[0]).applications == []
+    error_message = "No extra Applications by default."
+  }
+}
+
+run "credentials_prefix_and_additional_applications" {
+  command = plan
+  variables {
+    git_credentials_url = "http://git.example.com/org/"
+    additional_applications = [{
+      name     = "workloads"
+      repo_url = "http://git.example.com/org/workloads.git"
+      path     = "argocd/mgmt"
+    }]
+  }
+  assert {
+    condition     = kubernetes_secret_v1.project_aurora_mgmt_repo_creds.data.url == "http://git.example.com/org/"
+    error_message = "git_credentials_url must set the repo-creds URL prefix."
+  }
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_bootstrap.values[0]).applications[0].repoURL == "http://git.example.com/org/workloads.git" &&
+      yamldecode(helm_release.argocd_bootstrap.values[0]).applications[0].project == "aurora-app" &&
+      yamldecode(helm_release.argocd_bootstrap.values[0]).applications[0].revision == "main"
+    )
+    error_message = "additional_applications must reach the chart with project and revision defaults."
+  }
+}
+
+run "reject_invalid_application_name" {
+  command = plan
+  variables {
+    additional_applications = [{ name = "Bad_Name", repo_url = "http://x/y.git", path = "." }]
+  }
+  expect_failures = [var.additional_applications]
 }

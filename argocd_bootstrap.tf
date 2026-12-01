@@ -41,7 +41,7 @@ resource "helm_release" "argocd_bootstrap" {
     }
     permissions = {
       sourceRepos = coalesce(var.project_permissions.source_repositories, [
-        var.github_url,
+        var.git_url,
         var.platform_chart_repository,
       ])
       destinations             = var.project_permissions.destinations
@@ -50,10 +50,18 @@ resource "helm_release" "argocd_bootstrap" {
     platformChart = {
       repository = var.platform_chart_repository
     }
+    applications = [for app in var.additional_applications : {
+      name      = app.name
+      repoURL   = app.repo_url
+      path      = app.path
+      revision  = app.revision
+      project   = app.project
+      namespace = app.namespace
+    }]
     git = {
-      url    = var.github_url
-      branch = var.github_branch
-      path   = var.github_path
+      url    = var.git_url
+      branch = var.git_branch
+      path   = var.git_path
     }
   })]
 

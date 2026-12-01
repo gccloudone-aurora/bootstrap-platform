@@ -35,6 +35,9 @@ projects:
   - name: aurora-solution
     description: App Project for Aurora Solution
 
+# Extra root Applications (additional_applications in Terraform), e.g. an app-of-apps.
+applications: []
+
 # Helm repository of the aurora-platform chart the ApplicationSet installs.
 platformChart:
   repository: https://gccloudone-aurora.github.io/aurora-platform-charts

@@ -15,7 +15,7 @@ resource "kubernetes_secret_v1" "project_aurora_mgmt" {
 
   data = {
     "type" = "git"
-    "url"  = var.github_url
+    "url"  = var.git_url
   }
 }
 
@@ -36,9 +36,9 @@ resource "kubernetes_secret_v1" "project_aurora_mgmt_repo_creds" {
 
   data = {
     "type"     = "git"
-    "url"      = var.github_url
-    "password" = var.github_token
-    "username" = var.github_username
+    "url"      = coalesce(var.git_credentials_url, var.git_url)
+    "password" = var.git_token
+    "username" = var.git_username
   }
 }
 # Argo CD Helm repository credentials for the aurora-platform chart, only when
