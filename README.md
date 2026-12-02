@@ -1,6 +1,6 @@
 # Bootstrap
 
-Installs Argo CD on an existing Kubernetes cluster and points it at the Aurora platform: the Argo CD operator and instance, four AppProjects, and an ApplicationSet that deploys the `aurora-platform` chart from a project repository's `config.yaml`. It runs standalone or as a module. Keep its Terraform state for as long as it manages these resources.
+Installs Argo CD on an existing Kubernetes cluster and points it at the Aurora platform: the Argo CD operator and instance, five AppProjects, and an ApplicationSet that deploys the `aurora-platform` chart from a project repository's `config.yaml`. It runs standalone or as a module. Keep its Terraform state for as long as it manages these resources.
 
 ## Usage
 

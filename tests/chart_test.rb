@@ -25,9 +25,9 @@ git = {
 }
 resources = render("resources", "git" => git)
 projects = resources.select { |resource| resource["kind"] == "AppProject" }
-assert(resources.length == 5, "Expected exactly four projects and one ApplicationSet")
+assert(resources.length == 6, "Expected exactly five projects and one ApplicationSet")
 assert(projects.map { |project| project.dig("metadata", "name") }.sort ==
-  %w[aurora aurora-app aurora-core aurora-solution], "Project names changed")
+  %w[aurora aurora-app aurora-core aurora-namespace aurora-solution], "Project names changed")
 resources.each do |resource|
   assert(resource.dig("metadata", "namespace") == NAMESPACE, "Incorrect namespace")
 end

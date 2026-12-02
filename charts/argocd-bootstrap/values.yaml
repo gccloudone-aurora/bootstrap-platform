@@ -34,6 +34,8 @@ projects:
     description: App Project for Aurora App
   - name: aurora-solution
     description: App Project for Aurora Solution
+  - name: aurora-namespace
+    description: App Project for Aurora Namespaces
 
 # Extra root Applications (additional_applications in Terraform), e.g. an app-of-apps.
 applications: []
