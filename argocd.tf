@@ -84,7 +84,17 @@ locals {
         }
       }
       argocdVaultPlugin = {
-        enabled = false
+        env = {
+          ARGOCD_ENV_AVP_TYPE = "kubernetessecret"
+        }
+        imageRegistry = {
+          host       = "ghcr.io"
+          repository = "gccloudone-aurora"
+        }
+        image = {
+          name    = "argocd-repo-server"
+          version = "main"
+        }
       }
     },
     azure = {
@@ -101,6 +111,14 @@ locals {
           ARGOCD_ENV_AVP_TYPE        = "azurekeyvault"
           ARGOCD_ENV_AZURE_CLIENT_ID = var.client_id
         }
+        imageRegistry = {
+          host       = "ghcr.io"
+          repository = "gccloudone-aurora"
+        }
+        image = {
+          name    = "argocd-repo-server"
+          version = "main"
+        }
       }
     },
     gcp = {
@@ -112,6 +130,14 @@ locals {
       argocdVaultPlugin = {
         env = {
           ARGOCD_ENV_AVP_TYPE = "gcpsecretmanager"
+        }
+        imageRegistry = {
+          host       = "ghcr.io"
+          repository = "gccloudone-aurora"
+        }
+        image = {
+          name    = "argocd-repo-server"
+          version = "main"
         }
       }
     }
@@ -128,6 +154,9 @@ locals {
       }
       server = merge(try(local.argocd_values[var.k8s_provider].server, {}), {
         service = { type = var.argocd_server_service_type }
+      })
+      repo = merge(try(local.argocd_values[var.k8s_provider].repo, {}), {
+        mountSAToken = var.argocd_repo_mount_sa_token
       })
     },
   )

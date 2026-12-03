@@ -86,8 +86,8 @@ run "plan_without_argocd_crds" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.enabled == false
-    error_message = "OpenStack must not enable an unconfigured vault plugin."
+    condition     = yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.env.ARGOCD_ENV_AVP_TYPE == "kubernetessecret"
+    error_message = "OpenStack must configure the vault plugin with the kubernetessecret backend."
   }
 
   assert {
@@ -138,6 +138,25 @@ run "repo_resource_override_keeps_parallelism" {
       yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.repo.extraRepoCommandArgs == ["--parallelismlimit", "2"]
     )
     error_message = "Repo resource overrides must keep the parallelism limit."
+  }
+}
+
+run "repo_mount_sa_token_off_by_default" {
+  command = plan
+  assert {
+    condition     = yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.repo.mountSAToken == false
+    error_message = "The repo-server token must not be mounted unless asked for."
+  }
+}
+
+run "repo_mount_sa_token_opt_in" {
+  command = plan
+  variables {
+    argocd_repo_mount_sa_token = true
+  }
+  assert {
+    condition     = yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.repo.mountSAToken == true
+    error_message = "argocd_repo_mount_sa_token must reach the instance chart."
   }
 }
 

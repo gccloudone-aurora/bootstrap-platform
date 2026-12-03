@@ -212,7 +212,7 @@ variable "argocd_chart_versions" {
   })
   default = {
     operator = "0.0.13"
-    instance = "0.27.0"
+    instance = "0.28.0"
   }
 
   validation {
@@ -223,6 +223,12 @@ variable "argocd_chart_versions" {
 
 variable "argocd_service_monitor_enabled" {
   description = "Create ServiceMonitor resources only when Prometheus Operator and its CRDs are already installed."
+  type        = bool
+  default     = false
+}
+
+variable "argocd_repo_mount_sa_token" {
+  description = "Mount the repo-server's service account token, which AVP's kubernetessecret backend needs (argocd-instance 0.28.0 or later)."
   type        = bool
   default     = false
 }

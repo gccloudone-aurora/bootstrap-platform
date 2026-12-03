@@ -37,6 +37,7 @@ CI runs both.
 - **ServiceMonitor:** `argocd_service_monitor_enabled` defaults to false, even where a chart version would turn it on. Enable it only once the Prometheus Operator and the `servicemonitors.monitoring.coreos.com` CRD are installed; this module doesn't install them.
 - **Access:** the server Service is `ClusterIP` (`argocd_server_service_type`). Put an ingress with TLS in front before exposing it any other way.
 - **Resources:** `argocd_resources` overrides CPU and memory per component. The defaults are a starting point; tune them to observed usage and the number of applications.
+- **Repo-server token:** `argocd_repo_mount_sa_token` (default false) mounts the repo-server's service account token, which AVP's `kubernetessecret` backend needs (`argocd-instance` 0.28.0 or later). Grant that account read access only to the Secret holding the AVP values.
 - **SSO:** `sso` configures Entra ID OIDC with an admin group. It's off by default. Local admin can only be disabled with SSO on and `access_verified = true`. The chart has no read-only group mapping or generic OIDC; adding those needs a chart change.
 
 ## Mirroring the platform chart
