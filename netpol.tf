@@ -45,6 +45,37 @@ resource "kubernetes_network_policy_v1" "allow_all_outbound" {
   }
 }
 
+# Let the Istio ingress gateway reach the Argo CD server when an ingress domain is set.
+resource "kubernetes_network_policy_v1" "allow_ingress_from_istio_to_argocd_server" {
+  count = var.argocd_ingress_domain != "" ? 1 : 0
+  metadata {
+    name      = "allow-ingress-from-istio-to-argocd-server"
+    namespace = kubernetes_namespace_v1.platform_management_system.metadata[0].name
+  }
+  spec {
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/name" = "argocd-server"
+      }
+    }
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "ingress-general-system"
+          }
+        }
+      }
+      # The server runs insecure (TLS ends at the gateway) and listens on 8080.
+      ports {
+        protocol = "TCP"
+        port     = "8080"
+      }
+    }
+    policy_types = ["Ingress"]
+  }
+}
+
 ### CCNP ###
 
 # Policy to allow cluster-wide egress to kube-apiserver

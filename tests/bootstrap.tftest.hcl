@@ -261,6 +261,36 @@ run "resource_overrides" {
     error_message = "Resource overrides must preserve server exposure settings."
   }
 }
+run "no_ingress_domain_by_default" {
+  command = plan
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.ingressDomain == "" &&
+      length(kubernetes_network_policy_v1.allow_ingress_from_istio_to_argocd_server) == 0
+    )
+    error_message = "Without an ingress domain the instance must get no host and no gateway network policy."
+  }
+}
+run "ingress_domain_opt_in" {
+  command = plan
+  variables {
+    argocd_ingress_domain = "argocd.example.ca"
+  }
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.ingressDomain == "argocd.example.ca" &&
+      length(kubernetes_network_policy_v1.allow_ingress_from_istio_to_argocd_server) == 1
+    )
+    error_message = "An ingress domain must reach the instance chart and allow the ingress gateway in."
+  }
+}
+run "reject_ingress_domain_url" {
+  command = plan
+  variables {
+    argocd_ingress_domain = "https://argocd.example.ca/"
+  }
+  expect_failures = [var.argocd_ingress_domain]
+}
 run "default_platform_chart_repository" {
   command = plan
   assert {
@@ -336,4 +366,68 @@ run "reject_invalid_application_name" {
     additional_applications = [{ name = "Bad_Name", repo_url = "http://x/y.git", path = "." }]
   }
   expect_failures = [var.additional_applications]
+}
+
+run "public_images_by_default" {
+  command = plan
+
+  assert {
+    condition = (
+      !can(yamldecode(helm_release.argo_operator.values[0]).operator.image) &&
+      !can(yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry) &&
+      !can(yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.imageRegistry) &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.imageRegistry.host == "ghcr.io"
+    )
+    error_message = "Without a mirror the operator, Argo CD, Redis and AVP must keep their public registries."
+  }
+}
+
+run "image_mirror" {
+  command = plan
+
+  variables {
+    argocd_image_mirror = {
+      registry = "artifacts.example.ca/aurora-docker"
+    }
+    argocd_resources = {
+      redis = {
+        requests = { cpu = "50m", memory = "64Mi" }
+        limits   = { cpu = "200m", memory = "128Mi" }
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argo_operator.values[0]).operator.image.repository == "artifacts.example.ca/aurora-docker/argoprojlabs/argocd-operator" &&
+      yamldecode(helm_release.argo_operator.values[0]).operator.livenessProbe.initialDelaySeconds == 180
+    )
+    error_message = "The operator image must come from the mirror and keep the probe overrides."
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry.host == "artifacts.example.ca/aurora-docker" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry.repository == "ssc-spc.gc.ca" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.image.name == "argocd" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.imageRegistry.repository == "ssc-spc.gc.ca" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.resources.requests.cpu == "50m" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.imageRegistry.host == "artifacts.example.ca/aurora-docker" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.imageRegistry.repository == "gccloudone-aurora" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.env.ARGOCD_ENV_AVP_TYPE == "kubernetessecret"
+    )
+    error_message = "Argo CD, Redis and AVP must come from the mirror without losing resource overrides or AVP settings."
+  }
+}
+
+run "reject_image_mirror_url" {
+  command = plan
+
+  variables {
+    argocd_image_mirror = {
+      registry = "https://artifacts.example.ca/aurora-docker/"
+    }
+  }
+
+  expect_failures = [var.argocd_image_mirror]
 }

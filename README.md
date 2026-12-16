@@ -35,7 +35,8 @@ CI runs both.
 - **Project permissions:** `project_permissions` limits source repositories to the Git repository and the platform chart repository, and destinations to the local cluster. Cluster resources are allowed broadly, because the platform charts need many kinds. Narrow `cluster_resources` once you know which ones your charts use.
 - **Network policies:** pods in `platform-management-system` may talk to each other and reach any outbound address. Cluster-wide Cilium policies allow DNS to CoreDNS, the cloud metadata endpoint, and the API server (TCP 443 and RKE2's 6443, `kube-apiserver` entity only). The API server policy is created before the operator. On OpenStack the CoreDNS policy also inspects DNS (an L7 rule), which lets Cilium `toFQDNs` policies work in every namespace.
 - **ServiceMonitor:** `argocd_service_monitor_enabled` defaults to false, even where a chart version would turn it on. Enable it only once the Prometheus Operator and the `servicemonitors.monitoring.coreos.com` CRD are installed; this module doesn't install them.
-- **Access:** the server Service is `ClusterIP` (`argocd_server_service_type`). Put an ingress with TLS in front before exposing it any other way.
+- **Access:** the server Service is `ClusterIP` (`argocd_server_service_type`) and there is no Ingress. Set `argocd_ingress_domain` to a hostname (see [Accessing Argo CD](#accessing-argo-cd)) or put another ingress with TLS in front before exposing it any other way.
+- **Images:** the operator, Argo CD, Redis and AVP images come from quay.io, docker.io and ghcr.io. Set `argocd_image_mirror.registry` (e.g. `artifacts-artefacts.devops.cloud-nuage.canada.ca/ssc-aurora-docker`) to pull them through a mirror with the same paths aurora-platform uses: `<registry>/argoprojlabs/argocd-operator`, `<registry>/ssc-spc.gc.ca/argocd`, `<registry>/ssc-spc.gc.ca/redis` and `<registry>/gccloudone-aurora/argocd-repo-server`. `repository` (default `ssc-spc.gc.ca`) and `redis_version` are optional; the image tags stay the chart defaults.
 - **Resources:** `argocd_resources` overrides CPU and memory per component. The defaults are a starting point; tune them to observed usage and the number of applications.
 - **Repo-server token:** `argocd_repo_mount_sa_token` (default false) mounts the repo-server's service account token, which AVP's `kubernetessecret` backend needs (`argocd-instance` 0.28.0 or later). Grant that account read access only to the Secret holding the AVP values.
 - **SSO:** `sso` configures Entra ID OIDC with an admin group. It's off by default. Local admin can only be disabled with SSO on and `access_verified = true`. The chart has no read-only group mapping or generic OIDC; adding those needs a chart change.
@@ -86,6 +87,14 @@ kubectl -n platform-management-system get secret argocd-cluster \
 ```
 
 Then open http://localhost:8080 and sign in as `admin`.
+
+To serve the UI on a hostname, set `argocd_ingress_domain`:
+
+```hcl
+argocd_ingress_domain = "argocd.<ingress-domain>"   # hostname only, no https://
+```
+
+The instance chart then sets the Argo CD server host and creates an Ingress (class `ingress-istio-controller`) and a cert-manager `Certificate` named `argocd-server-tls`. The module adds a network policy that lets `ingress-general-system` reach `argocd-server` on TCP 8080. cert-manager's CRDs must exist before you set it, so on a new cluster apply without a domain first and add it once the platform is running. The `Certificate` uses the chart's `letsencrypt` ClusterIssuer; where that issuer doesn't exist the gateway's own certificate has to cover the hostname.
 
 ## Providers and secrets
 

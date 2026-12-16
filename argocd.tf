@@ -14,7 +14,7 @@ resource "helm_release" "argo_operator" {
   version         = var.argocd_chart_versions.operator
 
   values = [yamlencode({
-    operator = {
+    operator = merge({
       livenessProbe = {
         initialDelaySeconds = 180
         timeoutSeconds      = 5
@@ -23,7 +23,9 @@ resource "helm_release" "argo_operator" {
       readinessProbe = {
         timeoutSeconds = 5
       }
-    }
+      }, [for m in local.argocd_image_mirror : {
+        image = { repository = "${m.registry}/argoprojlabs/argocd-operator" }
+    }]...)
   })]
 
   set = [
@@ -146,7 +148,8 @@ locals {
   argocd_instance_base_values = merge(
     local.argocd_values[var.k8s_provider],
     {
-      disableAdmin = var.sso.disable_admin
+      disableAdmin  = var.sso.disable_admin
+      ingressDomain = var.argocd_ingress_domain
       metrics = {
         serviceMonitor = {
           enabled = var.argocd_service_monitor_enabled
@@ -161,11 +164,39 @@ locals {
     },
   )
 
+  # Zero or one element, so optional blocks can be built with for expressions.
+  argocd_image_mirror = var.argocd_image_mirror == null ? [] : [var.argocd_image_mirror]
+
+  # Image paths through a mirror, matching aurora-mgmt with global.container.registry.
+  argocd_image_mirror_values = merge({}, [for m in local.argocd_image_mirror : {
+    imageRegistry = {
+      host       = m.registry
+      repository = m.repository
+    }
+    image = { name = "argocd" }
+    redis = merge(
+      try(local.argocd_instance_base_values.redis, {}),
+      {
+        imageRegistry = {
+          host       = m.registry
+          repository = m.repository
+        }
+        image = merge({ name = "redis" }, [for v in compact([m.redis_version]) : { version = v }]...)
+      },
+    )
+    argocdVaultPlugin = merge(try(local.argocd_instance_base_values.argocdVaultPlugin, {}), {
+      imageRegistry = merge(try(local.argocd_instance_base_values.argocdVaultPlugin.imageRegistry, {}), {
+        host = m.registry
+      })
+    })
+  }]...)
+
   argocd_instance_values = merge(
     local.argocd_instance_base_values,
+    local.argocd_image_mirror_values,
     {
       for component, resources in var.argocd_resources :
-      component => merge(try(local.argocd_instance_base_values[component], {}), { resources = resources })
+      component => merge(try(merge(local.argocd_instance_base_values, local.argocd_image_mirror_values)[component], {}), { resources = resources })
     },
     {
       adminSecurityGroup = var.sso.enabled ? var.sso.admin_group : ""

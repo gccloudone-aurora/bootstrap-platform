@@ -204,6 +204,30 @@ variable "argocd_server_service_type" {
   }
 }
 
+variable "argocd_ingress_domain" {
+  description = "Hostname for the Argo CD UI, e.g. argocd.example.ca (no scheme or path). Empty (the default) creates no Ingress. When set, the instance chart creates an Ingress (class ingress-istio-controller) and a cert-manager Certificate, so cert-manager must already be installed."
+  type        = string
+  default     = ""
+  nullable    = false
+  validation {
+    condition     = var.argocd_ingress_domain == "" || can(regex("^([a-z0-9]([-a-z0-9]*[a-z0-9])?\\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?$", var.argocd_ingress_domain))
+    error_message = "The ingress domain must be a lowercase hostname without a scheme, port, or path, e.g. argocd.example.ca."
+  }
+}
+variable "argocd_image_mirror" {
+  description = "Pull the operator, Argo CD, Redis and AVP images from a mirror instead of quay.io, docker.io and ghcr.io, the way aurora-platform does with global.container.registry. registry is the mirror's host and path, e.g. artifacts-artefacts.devops.cloud-nuage.canada.ca/ssc-aurora-docker. Argo CD and Redis come from <registry>/<repository>/argocd and /redis. Null (the default) keeps the public images."
+  type = object({
+    registry      = string
+    repository    = optional(string, "ssc-spc.gc.ca")
+    redis_version = optional(string)
+  })
+  default = null
+  validation {
+    condition     = var.argocd_image_mirror == null || can(regex("^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*$", var.argocd_image_mirror.registry))
+    error_message = "registry must be a host with an optional path, without https:// or a trailing slash."
+  }
+}
+
 variable "argocd_chart_versions" {
   description = "Exact operator and instance chart versions. Validate rendered values and compatibility before upgrading."
   type = object({
@@ -211,8 +235,8 @@ variable "argocd_chart_versions" {
     instance = string
   })
   default = {
-    operator = "0.0.13"
-    instance = "0.28.0"
+    operator = "0.0.14"
+    instance = "0.31.0"
   }
 
   validation {

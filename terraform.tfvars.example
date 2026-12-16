@@ -19,11 +19,13 @@ application_auto_sync          = false
 project_permissions            = {}
 argocd_resources               = {}
 argocd_server_service_type     = "ClusterIP"
+argocd_ingress_domain          = ""
+argocd_image_mirror            = null # { registry = "artifacts-artefacts.devops.cloud-nuage.canada.ca/ssc-aurora-docker" }
 argocd_service_monitor_enabled = false
 
 argocd_chart_versions = {
-  operator = "0.0.13"
-  instance = "0.27.0"
+  operator = "0.0.14"
+  instance = "0.31.0"
 }
 
 sso = {
