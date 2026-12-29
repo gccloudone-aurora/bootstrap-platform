@@ -408,15 +408,44 @@ run "image_mirror" {
   assert {
     condition = (
       yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry.host == "artifacts.example.ca/aurora-docker" &&
-      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry.repository == "ssc-spc.gc.ca" &&
-      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.image.name == "argocd" &&
-      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.imageRegistry.repository == "ssc-spc.gc.ca" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry.repository == "" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.image.name == "argoproj/argocd" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.imageRegistry.repository == "" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.image.name == "redis" &&
       yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.resources.requests.cpu == "50m" &&
       yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.imageRegistry.host == "artifacts.example.ca/aurora-docker" &&
       yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.imageRegistry.repository == "gccloudone-aurora" &&
       yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.env.ARGOCD_ENV_AVP_TYPE == "kubernetessecret"
     )
-    error_message = "Argo CD, Redis and AVP must come from the mirror without losing resource overrides or AVP settings."
+    error_message = "Without hardened, Argo CD and Redis must use their upstream paths through the mirror, keeping resource overrides and AVP settings."
+  }
+}
+
+run "image_mirror_hardened" {
+  command = plan
+
+  variables {
+    argocd_image_mirror = {
+      registry = "artifacts.example.ca/aurora-docker"
+      hardened = true
+    }
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.argo_operator.values[0]).operator.image.repository == "artifacts.example.ca/aurora-docker/ssc-spc.gc.ca/argocd-operator"
+    error_message = "With hardened, the operator must use the hardened image through the mirror."
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry.host == "artifacts.example.ca/aurora-docker" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.imageRegistry.repository == "ssc-spc.gc.ca" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.image.name == "argocd" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.imageRegistry.repository == "ssc-spc.gc.ca" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.redis.image.name == "redis" &&
+      yamldecode(helm_release.argocd_instance.values[0]).argocdInstance.argocdVaultPlugin.imageRegistry.repository == "gccloudone-aurora"
+    )
+    error_message = "With hardened, Argo CD and Redis must use the hardened images through the mirror; AVP stays on its own image."
   }
 }
 

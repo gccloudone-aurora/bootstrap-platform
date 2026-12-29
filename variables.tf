@@ -215,9 +215,10 @@ variable "argocd_ingress_domain" {
   }
 }
 variable "argocd_image_mirror" {
-  description = "Pull the operator, Argo CD, Redis and AVP images from a mirror instead of quay.io, docker.io and ghcr.io, the way aurora-platform does with global.container.registry. registry is the mirror's host and path, e.g. artifacts-artefacts.devops.cloud-nuage.canada.ca/ssc-aurora-docker. Argo CD and Redis come from <registry>/<repository>/argocd and /redis. Null (the default) keeps the public images."
+  description = "Pull the operator, Argo CD, Redis and AVP images from a mirror instead of quay.io, docker.io and ghcr.io, the way aurora-platform does with global.container.registry and global.container.hardened. registry is the mirror's host and path, e.g. artifacts-artefacts.devops.cloud-nuage.canada.ca/ssc-aurora-docker. With hardened false (the default) the upstream images come through the mirror; with hardened true the operator, Argo CD and Redis use the hardened (Chainguard) images at <registry>/<repository>/argocd-operator, /argocd and /redis. Null (the default) keeps the public images."
   type = object({
     registry      = string
+    hardened      = optional(bool, false)
     repository    = optional(string, "ssc-spc.gc.ca")
     redis_version = optional(string)
   })
