@@ -24,7 +24,7 @@ resource "helm_release" "argo_operator" {
         timeoutSeconds = 5
       }
       }, [for m in local.argocd_image_mirror : {
-        image = { repository = "${m.registry}/argoprojlabs/argocd-operator" }
+        image = { repository = m.hardened ? "${m.registry}/${m.repository}/argocd-operator" : "${m.registry}/argoprojlabs/argocd-operator" }
     }]...)
   })]
 
@@ -167,19 +167,20 @@ locals {
   # Zero or one element, so optional blocks can be built with for expressions.
   argocd_image_mirror = var.argocd_image_mirror == null ? [] : [var.argocd_image_mirror]
 
-  # Image paths through a mirror, matching aurora-mgmt with global.container.registry.
+  # Image paths through a mirror, matching aurora-mgmt with global.container.registry and
+  # global.container.hardened: upstream paths unless hardened, then <repository>/argocd and /redis.
   argocd_image_mirror_values = merge({}, [for m in local.argocd_image_mirror : {
     imageRegistry = {
       host       = m.registry
-      repository = m.repository
+      repository = m.hardened ? m.repository : ""
     }
-    image = { name = "argocd" }
+    image = { name = m.hardened ? "argocd" : "argoproj/argocd" }
     redis = merge(
       try(local.argocd_instance_base_values.redis, {}),
       {
         imageRegistry = {
           host       = m.registry
-          repository = m.repository
+          repository = m.hardened ? m.repository : ""
         }
         image = merge({ name = "redis" }, [for v in compact([m.redis_version]) : { version = v }]...)
       },
